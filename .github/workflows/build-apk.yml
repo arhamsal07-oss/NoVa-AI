@@ -29,16 +29,47 @@ jobs:
       - name: Generate Android project
         run: flutter create --platforms=android .
 
-      - name: Set Android compile SDK to 36
+      - name: Configure Android API 36
+        shell: bash
         run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
-          elif [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 36/' android/app/build.gradle
-          else
-            echo "Android Gradle file not found"
-            exit 1
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          files = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]
+
+          for file in files:
+              if file.exists():
+                  content = file.read_text()
+                  if file.suffix == ".kts":
+                      updated, count = re.subn(
+                          r'(?m)^(\s*)compileSdk\s*=.*$',
+                          r'\g<1>compileSdk = 36',
+                          content
+                      )
+                  else:
+                      updated, count = re.subn(
+                          r'(?m)^(\s*)compileSdk(?:Version)?\s+.*$',
+                          r'\g<1>compileSdkVersion 36',
+                          content
+                      )
+
+                  if count == 0:
+                      raise SystemExit("Could not find compileSdk setting")
+
+                  file.write_text(updated)
+                  print(file, "updated to API 36")
+                  break
+          else:
+              raise SystemExit("Android Gradle file not found")
+          PY
+
+      - name: Verify Android API
+        run: |
+          grep -n "compileSdk" android/app/build.gradle*
 
       - name: Get dependencies
         run: flutter pub get
@@ -51,3 +82,4 @@ jobs:
         with:
           name: NoVa-AI-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+
