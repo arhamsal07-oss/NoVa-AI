@@ -29,7 +29,7 @@ jobs:
       - name: Create Android project
         run: flutter create --platforms=android .
 
-      - name: Configure Android API 36
+      - name: Configure App Android API 36
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -41,32 +41,69 @@ jobs:
               if file.exists():
                   content = file.read_text()
                   content = content.replace(
-                      "flutter.compileSdkVersion",
-                      "36"
-                  )
-                  content = content.replace(
-                      "compileSdkVersion flutter.compileSdkVersion",
-                      "compileSdkVersion 36"
+                      "flutter.compileSdkVersion", "36"
                   )
                   file.write_text(content)
-                  print("Updated:", file)
-
+                  print("Updated app:", file)
           PY
-
-      - name: Verify Android API
-        run: |
-          grep -n "compileSdk" android/app/build.gradle*
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Check File Picker SDK
+      - name: Fix File Picker Android API 36
         run: |
-          find "$HOME/.pub-cache" -path "*/file_picker-*/android/build.gradle*" -print
-          FILE=$(find "$HOME/.pub-cache" -path "*/file_picker-*/android/build.gradle*" | head -n 1)
-          if [ -n "$FILE" ]; then
-            grep -n "compileSdk" "$FILE"
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          root = Path.home() / ".pub-cache/hosted/pub.dev"
+
+          files = [
+              f for f in root.glob("file_picker-*/android/build.gradle*")
+              if "example" not in f.parts
+          ]
+
+          if not files:
+              print("ERROR: File Picker Gradle file not found")
+              sys.exit(1)
+
+          for file in files:
+              content = file.read_text()
+
+              if file.suffix == ".kts":
+                  replacement = r"\g<1>compileSdk = 36"
+              else:
+                  replacement = r"\g<1>compileSdk 36"
+
+              updated, count = re.subn(
+                  r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?.*$",
+                  replacement,
+                  content
+              )
+
+              if count == 0:
+                  print("ERROR: compileSdk line not found in", file)
+                  print(content)
+                  sys.exit(1)
+
+              file.write_text(updated)
+              print("Updated:", file)
+              print("Number of changes:", count)
+
+              for line in updated.splitlines():
+                  if "compileSdk" in line:
+                      print(line.strip())
+          PY
+
+      - name: Verify Android SDK
+        run: |
+          echo "APP SDK:"
+          grep -n "compileSdk" android/app/build.gradle*
+
+          echo "FILE PICKER SDK:"
+          grep -R -n "compileSdk" "$HOME/.pub-cache/hosted/pub.dev/file_picker-"*/android/build.gradle* \
+            --exclude-dir=example
 
       - name: Build APK
         run: flutter build apk --release
