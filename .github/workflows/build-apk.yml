@@ -26,45 +26,31 @@ jobs:
         with:
           channel: stable
 
-      - name: Generate Android project
+      - name: Create Android project
         run: flutter create --platforms=android .
 
       - name: Configure Android API 36
-        shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
-          files = [
+          for file in [
               Path("android/app/build.gradle.kts"),
               Path("android/app/build.gradle")
-          ]
-
-          for file in files:
+          ]:
               if file.exists():
                   content = file.read_text()
-                  if file.suffix == ".kts":
-                      updated, count = re.subn(
-                          r'(?m)^(\s*)compileSdk\s*=.*$',
-                          r'\g<1>compileSdk = 36',
-                          content
-                      )
-                  else:
-                      updated, count = re.subn(
-                          r'(?m)^(\s*)compileSdk(?:Version)?\s+.*$',
-                          r'\g<1>compileSdkVersion 36',
-                          content
-                      )
+                  content = content.replace(
+                      "flutter.compileSdkVersion",
+                      "36"
+                  )
+                  content = content.replace(
+                      "compileSdkVersion flutter.compileSdkVersion",
+                      "compileSdkVersion 36"
+                  )
+                  file.write_text(content)
+                  print("Updated:", file)
 
-                  if count == 0:
-                      raise SystemExit("Could not find compileSdk setting")
-
-                  file.write_text(updated)
-                  print(file, "updated to API 36")
-                  break
-          else:
-              raise SystemExit("Android Gradle file not found")
           PY
 
       - name: Verify Android API
@@ -74,6 +60,14 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      - name: Check File Picker SDK
+        run: |
+          find "$HOME/.pub-cache" -path "*/file_picker-*/android/build.gradle*" -print
+          FILE=$(find "$HOME/.pub-cache" -path "*/file_picker-*/android/build.gradle*" | head -n 1)
+          if [ -n "$FILE" ]; then
+            grep -n "compileSdk" "$FILE"
+          fi
+
       - name: Build APK
         run: flutter build apk --release
 
@@ -82,4 +76,3 @@ jobs:
         with:
           name: NoVa-AI-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-
