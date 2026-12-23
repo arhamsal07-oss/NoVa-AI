@@ -1,4 +1,4 @@
-
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
@@ -20,18 +20,27 @@ class AIService {
           )
           .timeout(const Duration(seconds: 90));
 
-      final data = jsonDecode(response.body);
+      Map<String, dynamic>? data;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          data = decoded;
+        }
+      } catch (_) {
+        return 'Non-JSON (${response.statusCode}): ${response.body}';
+      }
 
       if (response.statusCode == 200) {
-        return data['reply']?.toString() ??
+        return data?['reply']?.toString() ??
             'No response received from NoVa AI.';
       }
 
-      return data['error']?.toString() ??
+      return data?['error']?.toString() ??
           'Server error: ${response.statusCode}';
-
+    } on TimeoutException {
+      return 'Request timed out (Render server waking up or slow).';
     } catch (e) {
-      return 'Connection failed. Please try again.';
+      return 'Connection error: $e';
     }
   }
 }
